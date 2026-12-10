@@ -5,7 +5,23 @@ import priceRoutes from "./routes/price.routes.js";
 
 const app = express();
 
-app.use(cors());
+const allowedOrigins = new Set([
+  "https://apriltroldan.maktechgroup.tech",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+]);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.has(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
+  }),
+);
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/", (_req, res) => {
