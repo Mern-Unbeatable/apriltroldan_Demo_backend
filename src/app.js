@@ -8,6 +8,12 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
 
+app.get("/", (_req, res) => {
+  res.json({
+    message: "VendPrice API is working.",
+  });
+});
+
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
@@ -23,7 +29,7 @@ app.use((error, _req, res, _next) => {
   });
 });
 
-const port = Number(process.env.PORT) || 4000;
+const port = Number(process.env.PORT) || 3000;
 
 app.listen(port, () => {
   console.log(`API listening on http://localhost:${port}`);
