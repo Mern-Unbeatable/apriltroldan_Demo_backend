@@ -1,4 +1,4 @@
-import { fetchBjsProduct } from "../services/bjs.service.js";
+import { bjsPageProduct, fetchBjsProduct } from "../services/bjs.service.js";
 import { fetchSamsClubProduct } from "../services/samsClub.service.js";
 import { fetchWalmartProduct } from "../services/walmart.service.js";
 import { pickCheapest } from "../utils/calculateUnitPrice.js";
@@ -89,8 +89,16 @@ function publicProduct(product) {
 
 let cache = {
   zipCode: process.env.DEFAULT_ZIP || "19103",
-  fetchedAt: null,
-  products: PRODUCTS.map((product) => ({ ...publicProduct(product), retailers: [], errors: [] })),
+  fetchedAt: new Date().toISOString(),
+  products: PRODUCTS.map((product) => ({
+    ...publicProduct(product),
+    retailers: product.retailers
+      .filter((retailer) => retailer.id === "bjs")
+      .map((retailer) => bjsPageProduct(retailer.url))
+      .filter(Boolean)
+      .map((retailer) => ({ ...retailer, productId: product.id })),
+    errors: [],
+  })),
 };
 
 let refreshInFlight = null;
