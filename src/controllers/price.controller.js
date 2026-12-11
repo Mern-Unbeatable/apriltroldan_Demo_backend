@@ -1,5 +1,6 @@
 import { fetchBjsProduct } from "../services/bjs.service.js";
 import { fetchSamsClubProduct } from "../services/samsClub.service.js";
+import { fetchWalmartProduct } from "../services/walmart.service.js";
 import { pickCheapest } from "../utils/calculateUnitPrice.js";
 
 const PRODUCTS = [
@@ -12,6 +13,13 @@ const PRODUCTS = [
     productType: "Tortilla chips",
     description: "Individual 1 oz snack bags, compared as a club case.",
     retailers: [
+      {
+        id: "walmart",
+        name: "Walmart",
+        url:
+          process.env.WALMART_DORITOS_URL ||
+          "https://www.walmart.com/ip/Doritos-Nacho-Cheese-Tortilla-Chips-1-oz-bags-50-ct/439874222",
+      },
       {
         id: "bjs",
         name: "BJ's Wholesale Club",
@@ -29,31 +37,6 @@ const PRODUCTS = [
     ],
   },
   {
-    id: "bottled-water-16-9oz",
-    brand: "FIJI",
-    name: "Bottled Water",
-    flavor: null,
-    size: "16.9 oz",
-    productType: "Bottled water",
-    description: "FIJI natural artesian water, 24-pack of 16.9 oz bottles.",
-    retailers: [
-      {
-        id: "bjs",
-        name: "BJ's Wholesale Club",
-        url:
-          process.env.BJS_WATER_URL ||
-          "https://www.bjs.com/product/fiji-water-24-pk169-oz/3000000000000198553/",
-      },
-      {
-        id: "sams",
-        name: "Sam's Club",
-        url:
-          process.env.SAMS_WATER_URL ||
-          "https://www.samsclub.com/ip/fiji-natural-artesian-water-24-500-ml/63256500011",
-      },
-    ],
-  },
-  {
     id: "lays-classic-1oz",
     brand: "Lay's",
     name: "Potato Chips",
@@ -62,6 +45,13 @@ const PRODUCTS = [
     productType: "Potato chips",
     description: "Lay's Classic potato chips, 50 single-serve 1 oz bags.",
     retailers: [
+      {
+        id: "walmart",
+        name: "Walmart",
+        url:
+          process.env.WALMART_CHIPS_URL ||
+          "https://www.walmart.com/ip/Lay-s-Classic-Potato-Chips-1-oz-50-ct/898197615",
+      },
       {
         id: "bjs",
         name: "BJ's Wholesale Club",
@@ -152,7 +142,7 @@ export function getProduct(_req, res) {
   res.json({
     defaultZip: process.env.DEFAULT_ZIP || "19103",
     products: PRODUCTS.map(publicProduct),
-    note: "BJ's and Sam's Club product scrapers collect by product URL. The ZIP code is saved with this comparison, but these scrapers do not select a club by ZIP.",
+    note: "Walmart, BJ's, and Sam's Club scrapers collect by product URL. The ZIP code is saved with this comparison, but these scrapers do not select a store by ZIP.",
   });
 }
 
@@ -162,8 +152,12 @@ export function getPrices(_req, res) {
 
 async function collectRetailer(product, retailer) {
   try {
-    const fetched =
-      retailer.id === "sams" ? await fetchSamsClubProduct(retailer.url) : await fetchBjsProduct(retailer.url);
+    const fetchers = {
+      bjs: fetchBjsProduct,
+      sams: fetchSamsClubProduct,
+      walmart: fetchWalmartProduct,
+    };
+    const fetched = await fetchers[retailer.id](retailer.url);
     return { ...fetched, productId: product.id, url: fetched.url || retailer.url };
   } catch (error) {
     return failedRetailer(product, retailer, error);

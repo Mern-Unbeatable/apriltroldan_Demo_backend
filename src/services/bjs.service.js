@@ -19,6 +19,7 @@ export async function fetchBjsProduct(url = getBjsTarget().url) {
   const record = await scrapeProductUrl({
     datasetId: target.datasetId,
     url: target.url,
+    waitMs: 6 * 60 * 1000,
   });
   return normalizeProduct(record, target);
 }
