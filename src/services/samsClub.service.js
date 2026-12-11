@@ -14,8 +14,8 @@ export function getSamsClubTarget() {
   };
 }
 
-export async function fetchSamsClubProduct() {
-  const target = getSamsClubTarget();
+export async function fetchSamsClubProduct(url = getSamsClubTarget().url) {
+  const target = { ...getSamsClubTarget(), url };
   const record = await scrapeProductUrl({
     datasetId: target.datasetId,
     url: target.url,

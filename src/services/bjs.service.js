@@ -14,8 +14,8 @@ export function getBjsTarget() {
   };
 }
 
-export async function fetchBjsProduct() {
-  const target = getBjsTarget();
+export async function fetchBjsProduct(url = getBjsTarget().url) {
+  const target = { ...getBjsTarget(), url };
   const record = await scrapeProductUrl({
     datasetId: target.datasetId,
     url: target.url,

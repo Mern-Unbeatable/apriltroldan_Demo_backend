@@ -1,56 +1,157 @@
-import { fetchBjsProduct, getBjsTarget } from "../services/bjs.service.js";
-import { fetchSamsClubProduct, getSamsClubTarget } from "../services/samsClub.service.js";
+import { fetchBjsProduct } from "../services/bjs.service.js";
+import { fetchSamsClubProduct } from "../services/samsClub.service.js";
 import { pickCheapest } from "../utils/calculateUnitPrice.js";
 
-const DEMO_PRODUCT = {
-  id: "doritos-nacho-1oz",
-  brand: "Doritos",
-  name: "Doritos Nacho Cheese",
-  flavor: "Nacho Cheese",
-  size: "1 oz",
-  productType: "Tortilla chips",
-  description: "Individual 1 oz snack bags, compared as a club case.",
-};
+const PRODUCTS = [
+  {
+    id: "doritos-nacho-1oz",
+    brand: "Doritos",
+    name: "Doritos Nacho Cheese",
+    flavor: "Nacho Cheese",
+    size: "1 oz",
+    productType: "Tortilla chips",
+    description: "Individual 1 oz snack bags, compared as a club case.",
+    retailers: [
+      {
+        id: "bjs",
+        name: "BJ's Wholesale Club",
+        url:
+          process.env.BJS_PRODUCT_URL ||
+          "https://www.bjs.com/product/doritos-nacho-cheese-chips-50-pk1-oz/3000000000000139887/",
+      },
+      {
+        id: "sams",
+        name: "Sam's Club",
+        url:
+          process.env.SAMS_CLUB_PRODUCT_URL ||
+          "https://www.samsclub.com/ip/doritos-nacho-cheese-tortilla-chips/13568051663",
+      },
+    ],
+  },
+  {
+    id: "bottled-water-16-9oz",
+    brand: "FIJI",
+    name: "Bottled Water",
+    flavor: null,
+    size: "16.9 oz",
+    productType: "Bottled water",
+    description: "FIJI natural artesian water, 24-pack of 16.9 oz bottles.",
+    retailers: [
+      {
+        id: "bjs",
+        name: "BJ's Wholesale Club",
+        url:
+          process.env.BJS_WATER_URL ||
+          "https://www.bjs.com/product/fiji-water-24-pk169-oz/3000000000000198553/",
+      },
+      {
+        id: "sams",
+        name: "Sam's Club",
+        url:
+          process.env.SAMS_WATER_URL ||
+          "https://www.samsclub.com/ip/fiji-natural-artesian-water-24-500-ml/63256500011",
+      },
+    ],
+  },
+  {
+    id: "lays-classic-1oz",
+    brand: "Lay's",
+    name: "Potato Chips",
+    flavor: "Classic",
+    size: "1 oz",
+    productType: "Potato chips",
+    description: "Lay's Classic potato chips, 50 single-serve 1 oz bags.",
+    retailers: [
+      {
+        id: "bjs",
+        name: "BJ's Wholesale Club",
+        url:
+          process.env.BJS_CHIPS_URL ||
+          "https://www.bjs.com/product/lays-classic-potato-chips-50-pk1-oz/3000000000000139873/",
+      },
+      {
+        id: "sams",
+        name: "Sam's Club",
+        url:
+          process.env.SAMS_CHIPS_URL ||
+          "https://www.samsclub.com/ip/lay-regular-potato-chips/13744367143",
+      },
+    ],
+  },
+];
+
+function publicProduct(product) {
+  return {
+    id: product.id,
+    brand: product.brand,
+    name: product.name,
+    flavor: product.flavor,
+    size: product.size,
+    productType: product.productType,
+    description: product.description,
+    retailers: product.retailers.map((retailer) => ({
+      id: retailer.id,
+      name: retailer.name,
+      url: retailer.url,
+    })),
+  };
+}
 
 let cache = {
-  product: DEMO_PRODUCT,
   zipCode: process.env.DEFAULT_ZIP || "19103",
   fetchedAt: null,
-  retailers: [],
-  errors: [],
+  products: PRODUCTS.map((product) => ({ ...publicProduct(product), retailers: [], errors: [] })),
 };
 
 let refreshInFlight = null;
 
 function buildPayload(state) {
-  const priced = state.retailers.filter((retailer) => retailer.unitPrice != null);
-  const cheapest = pickCheapest(priced);
+  const products = state.products.map((product) => {
+    const priced = product.retailers.filter((retailer) => retailer.unitPrice != null);
+    return {
+      ...publicProduct(product),
+      retailers: product.retailers,
+      cheapestRetailer: pickCheapest(priced)?.name ?? null,
+      errors: product.errors || [],
+    };
+  });
 
   return {
-    product: state.product.name,
-    brand: state.product.brand,
-    flavor: state.product.flavor,
-    size: state.product.size,
     zipCode: state.zipCode,
     fetchedAt: state.fetchedAt,
-    retailers: state.retailers,
-    cheapestRetailer: cheapest?.name ?? null,
-    errors: state.errors,
-    stale: state.retailers.some((retailer) => retailer.stale),
+    products,
+    stale: products.some((product) => product.retailers.some((retailer) => retailer.stale)),
+  };
+}
+
+function failedRetailer(product, retailer, error) {
+  return {
+    id: retailer.id,
+    productId: product.id,
+    name: retailer.name,
+    url: retailer.url,
+    status: "error",
+    message: error?.message || "Price collection failed.",
+    httpStatus: error?.status || 502,
+    title: null,
+    image: null,
+    packPrice: null,
+    packQuantity: null,
+    unitPrice: null,
+    currency: "USD",
+    size: null,
+    availability: null,
+    upc: null,
+    collectedAt: null,
+    missing: [],
+    stale: false,
   };
 }
 
 export function getProduct(_req, res) {
-  const bjs = getBjsTarget();
-  const sams = getSamsClubTarget();
-
   res.json({
-    ...DEMO_PRODUCT,
     defaultZip: process.env.DEFAULT_ZIP || "19103",
-    retailers: [
-      { id: bjs.id, name: bjs.name, url: bjs.url },
-      { id: sams.id, name: sams.name, url: sams.url },
-    ],
+    products: PRODUCTS.map(publicProduct),
     note: "BJ's and Sam's Club product scrapers collect by product URL. The ZIP code is saved with this comparison, but these scrapers do not select a club by ZIP.",
   });
 }
@@ -59,64 +160,50 @@ export function getPrices(_req, res) {
   res.json(buildPayload(cache));
 }
 
-async function runRefresh(zipCode) {
-  const jobs = [
-    { fetch: fetchBjsProduct, id: "bjs", name: "BJ's Wholesale Club", url: getBjsTarget().url },
-    { fetch: fetchSamsClubProduct, id: "sams", name: "Sam's Club", url: getSamsClubTarget().url },
-  ];
+async function collectRetailer(product, retailer) {
+  try {
+    const fetched =
+      retailer.id === "sams" ? await fetchSamsClubProduct(retailer.url) : await fetchBjsProduct(retailer.url);
+    return { ...fetched, productId: product.id, url: fetched.url || retailer.url };
+  } catch (error) {
+    return failedRetailer(product, retailer, error);
+  }
+}
 
+async function runRefresh(zipCode) {
   const incoming = await Promise.all(
-    jobs.map(async (job) => {
-      try {
-        return await job.fetch();
-      } catch (error) {
-        return {
-          id: job.id,
-          name: job.name,
-          url: job.url,
-          status: "error",
-          message: error.message || "Price collection failed.",
-          httpStatus: error.status || 502,
-          title: null,
-          image: null,
-          packPrice: null,
-          packQuantity: null,
-          unitPrice: null,
-          currency: "USD",
-          size: null,
-          availability: null,
-          upc: null,
-          collectedAt: null,
-          missing: [],
-          stale: false,
-        };
-      }
-    }),
+    PRODUCTS.flatMap((product) => product.retailers.map((retailer) => collectRetailer(product, retailer))),
   );
 
-  const previousById = new Map(cache.retailers.map((retailer) => [retailer.id, retailer]));
-  const errors = [];
-  const retailers = incoming.map((next) => {
-    if (next.status === "ok") return { ...next, stale: false };
+  const products = PRODUCTS.map((product) => {
+    const previous = cache.products.find((item) => item.id === product.id);
+    const previousById = new Map((previous?.retailers || []).map((retailer) => [retailer.id, retailer]));
+    const errors = [];
+    const retailers = product.retailers.map((retailer) => {
+      const next =
+        incoming.find((item) => item.productId === product.id && item.id === retailer.id) ||
+        failedRetailer(product, retailer);
+      if (next.status === "ok") return { ...next, stale: false };
 
-    errors.push({ retailer: next.name, message: next.message });
-    const previous = previousById.get(next.id);
-    if (previous?.unitPrice != null) {
-      return { ...previous, stale: true, message: next.message };
-    }
-    return { ...next, stale: false };
+      errors.push({ retailer: next.name, message: next.message });
+      const prior = previousById.get(retailer.id);
+      if (prior?.unitPrice != null) return { ...prior, stale: true, message: next.message };
+      return { ...next, stale: false };
+    });
+
+    return { ...publicProduct(product), retailers, errors };
   });
 
   cache = {
-    ...cache,
     zipCode: zipCode || cache.zipCode,
     fetchedAt: new Date().toISOString(),
-    retailers,
-    errors,
+    products,
   };
 
-  for (const retailer of retailers) {
-    console.log(`${retailer.name}: ${retailer.stale ? "stale" : retailer.status}`);
+  for (const product of products) {
+    for (const retailer of product.retailers) {
+      console.log(`${product.name} / ${retailer.name}: ${retailer.stale ? "stale" : retailer.status}`);
+    }
   }
 
   return buildPayload(cache);
@@ -134,8 +221,7 @@ export async function refreshPrices(req, res) {
 
   if (!process.env.BRIGHT_DATA_API_TOKEN) {
     return res.status(503).json({
-      message:
-        "Bright Data API token is missing. Add BRIGHT_DATA_API_TOKEN to backend/.env, then refresh.",
+      message: "Bright Data API token is missing. Add BRIGHT_DATA_API_TOKEN to backend/.env, then refresh.",
       ...buildPayload(cache),
     });
   }
@@ -145,8 +231,8 @@ export async function refreshPrices(req, res) {
 
   try {
     const payload = await job;
-    const hasPrice = payload.retailers.some(
-      (retailer) => retailer.status === "ok" || retailer.stale,
+    const hasPrice = payload.products.some((product) =>
+      product.retailers.some((retailer) => retailer.status === "ok" || retailer.stale),
     );
     return res.status(hasPrice ? 200 : 502).json(payload);
   } catch (error) {
